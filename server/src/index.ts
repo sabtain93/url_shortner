@@ -1,9 +1,14 @@
-import express from 'express';
+import { createApp } from './app.ts';
+import { createMemoryLinkStore } from './link-store.ts';
 
-const app = express();
 const port = Number(process.env.PORT ?? 3000);
+const baseUrl = process.env.BASE_URL ?? `http://localhost:${port}`;
 
-app.use(express.json());
+if (!/^https?:\/\//.test(baseUrl) || !URL.canParse(baseUrl)) {
+  throw new Error(`BASE_URL must be an absolute http or https URL, got "${baseUrl}"`);
+}
+
+const app = createApp({ store: createMemoryLinkStore(), baseUrl });
 
 app.listen(port, (error) => {
   if (error) {
