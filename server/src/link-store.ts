@@ -1,42 +1,54 @@
+import type { Pool } from 'pg';
+
 export interface Link {
   code: string;
   originalUrl: string;
+  owner: string;
   clicks: number;
 }
 
-/** Async so that a database can replace the in-memory version without changing callers. */
 export interface LinkStore {
   /** Saves a new link with no clicks. Resolves to false if the code is already taken. */
-  create(code: string, originalUrl: string): Promise<boolean>;
+  create(link: Omit<Link, 'clicks'>): Promise<boolean>;
   find(code: string): Promise<Link | undefined>;
-  /** Adds one click and resolves to the updated link, or undefined if the code is unknown. */
+  /** Saves one click and resolves to the updated link, or undefined if the code is unknown. */
   recordClick(code: string): Promise<Link | undefined>;
 }
 
-export function createMemoryLinkStore(): LinkStore {
-  const links = new Map<string, Link>();
-
+export function createLinkStore(pool: Pool): LinkStore {
   return {
-    create(code, originalUrl) {
-      if (links.has(code)) {
-        return Promise.resolve(false);
-      }
-      links.set(code, { code, originalUrl, clicks: 0 });
-      return Promise.resolve(true);
+    async create({ code, originalUrl, owner }) {
+      const result = await pool.query(
+        'INSERT INTO links (code, url, owner) VALUES ($1, $2, $3) ON CONFLICT (code) DO NOTHING',
+        [code, originalUrl, owner],
+      );
+      return result.rowCount === 1;
     },
 
-    find(code) {
-      const link = links.get(code);
-      return Promise.resolve(link && { ...link });
+    async find(code) {
+      const result = await pool.query<Link>(
+        `SELECT code, url AS "originalUrl", owner, click_count AS clicks
+         FROM links
+         WHERE code = $1`,
+        [code],
+      );
+      return result.rows[0];
     },
 
-    recordClick(code) {
-      const link = links.get(code);
-      if (!link) {
-        return Promise.resolve(undefined);
-      }
-      link.clicks += 1;
-      return Promise.resolve({ ...link });
+    async recordClick(code) {
+      // A single statement, so the count and the event are always saved together or not at all.
+      const result = await pool.query<Link>(
+        `WITH clicked AS (
+           UPDATE links SET click_count = click_count + 1
+           WHERE code = $1
+           RETURNING id, code, url, owner, click_count
+         ), event AS (
+           INSERT INTO click_events (link_id) SELECT id FROM clicked
+         )
+         SELECT code, url AS "originalUrl", owner, click_count AS clicks FROM clicked`,
+        [code],
+      );
+      return result.rows[0];
     },
   };
 }

@@ -1,7 +1,8 @@
 import express, { type ErrorRequestHandler, type Express } from 'express';
-import { generateCode } from './code.ts';
+import { generateCode, isCode } from './code.ts';
 import type { LinkStore } from './link-store.ts';
 import { findUrlProblem } from './original-url.ts';
+import { findOwnerProblem } from './owner.ts';
 
 interface AppOptions {
   store: LinkStore;
@@ -14,30 +15,50 @@ export function createApp({ store, baseUrl }: AppOptions): Express {
 
   app.use(express.json());
 
+  app.param('code', (_req, res, next, code: string) => {
+    if (!isCode(code)) {
+      res.status(404).json({ error: 'Link not found' });
+      return;
+    }
+    next();
+  });
+
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok' });
   });
 
   app.post('/links', async (req, res) => {
-    const body = req.body as { url?: unknown } | undefined;
+    const body = req.body as { url?: unknown; owner?: unknown } | undefined;
     const originalUrl = body?.url;
     if (typeof originalUrl !== 'string') {
       res.status(400).json({ error: 'url is required and must be a string' });
       return;
     }
 
-    const problem = findUrlProblem(originalUrl, baseUrl);
-    if (problem) {
-      res.status(400).json({ error: problem });
+    const urlProblem = findUrlProblem(originalUrl, baseUrl);
+    if (urlProblem) {
+      res.status(400).json({ error: urlProblem });
+      return;
+    }
+
+    if (typeof body?.owner !== 'string') {
+      res.status(400).json({ error: 'owner is required and must be a string' });
+      return;
+    }
+
+    const owner = body.owner.trim();
+    const ownerProblem = findOwnerProblem(owner);
+    if (ownerProblem) {
+      res.status(400).json({ error: ownerProblem });
       return;
     }
 
     let code = generateCode();
-    while (!(await store.create(code, originalUrl))) {
+    while (!(await store.create({ code, originalUrl, owner }))) {
       code = generateCode();
     }
 
-    res.status(201).json({ code, shortUrl: `${shortUrlPrefix}/${code}`, originalUrl });
+    res.status(201).json({ code, shortUrl: `${shortUrlPrefix}/${code}`, originalUrl, owner });
   });
 
   app.get('/stats/:code', async (req, res) => {

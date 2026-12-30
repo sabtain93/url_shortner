@@ -6,6 +6,11 @@ export function findUrlProblem(value: string, baseUrl: string): string | undefin
     return `url must be at most ${MAX_URL_LENGTH} characters`;
   }
 
+  // Postgres can't store this character in text.
+  if (value.includes('\0')) {
+    return 'url must not contain null characters';
+  }
+
   const url = URL.parse(value);
   if (!url || (url.protocol !== 'http:' && url.protocol !== 'https:')) {
     return 'url must be an absolute http or https URL';
