@@ -23,3 +23,7 @@ _Avoid_: Short link, tiny URL
 **Click**:
 One visit to a **Short URL** that results in a redirect. Repeat visits and bots each count; a check that only asks for headers does not.
 _Avoid_: Hit, view, visit
+
+**Owner**:
+The name given for whoever a **Link** belongs to, supplied when the **Link** is created. It is taken on trust, not verified.
+_Avoid_: User, account, creator

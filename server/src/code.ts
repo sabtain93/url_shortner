@@ -8,3 +8,7 @@ const CODE_LENGTH = 7;
 export function generateCode(): string {
   return Array.from({ length: CODE_LENGTH }, () => ALPHABET.charAt(randomInt(ALPHABET.length))).join('');
 }
+
+export function isCode(value: string): boolean {
+  return value.length === CODE_LENGTH && [...value].every((character) => ALPHABET.includes(character));
+}
